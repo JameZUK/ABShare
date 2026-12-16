@@ -41,7 +41,8 @@ export function serverTimeOf(v: string | null): number | undefined {
 	return Number.isFinite(t) ? t : undefined;
 }
 
-/** fetch() that returns parsed JSON (or null for 204) and throws ApiError on failure. */
+/** fetch() that returns parsed JSON (or null for 204, and for a 202 with no body) and throws
+ *  ApiError on failure. */
 export async function callJson<T>(path: string, init: RequestInit = {}): Promise<T> {
 	let resp: Response;
 	try {
@@ -55,7 +56,10 @@ export async function callJson<T>(path: string, init: RequestInit = {}): Promise
 		throw new NetworkError();
 	}
 	if (resp.status === 204) return null as T;
-	const text = await resp.text().catch(() => '');
+	const read = await resp.text().catch(() => undefined);
+	// "Accepted", with nothing to say: a library scan answers so.
+	if (resp.status === 202 && read === '') return null as T;
+	const text = read ?? '';
 	let parsed: unknown = undefined;
 	if (text.trim()) {
 		try {

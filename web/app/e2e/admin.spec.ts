@@ -1,5 +1,5 @@
-// Admin → Server settings: shown, never changeable.
-import { expect, test } from './helpers';
+// Admin → Server settings: shown, never changeable. Admin → Library: asking for a scan.
+import { confirmed, expect, test } from './helpers';
 import { ORIGIN, PORT } from './server';
 
 test('admins see the server settings, read-only and without file paths', async ({ page }) => {
@@ -20,4 +20,14 @@ test('admins see the server settings, read-only and without file paths', async (
 	await expect(main.getByRole('button')).toHaveCount(0);
 	await expect(main).not.toContainText('/tmp/');
 	await expect(main).not.toContainText('abshare-jail');
+});
+
+test('an admin asks for a library scan and is told it was requested, not that it failed', async ({ page }) => {
+	await page.goto('#/admin');
+	await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Library' }).click();
+	const main = page.getByRole('main');
+	expect(await confirmed(page, '/v1/admin/library/scan', () => main.getByRole('button', { name: 'Scan now' }).click())).toBe(202);
+	// No scanner runs beside this server, so the request stays waiting.
+	await expect(main.getByRole('button', { name: 'Scan requested' })).toBeDisabled();
+	await expect(main.getByRole('alert')).toHaveCount(0);
 });

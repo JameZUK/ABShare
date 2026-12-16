@@ -2,6 +2,19 @@
 
 What changed and when, newest first. Each entry says how it is tested. The design and the reasons behind it are in [`SPEC.md`](SPEC.md); what differs from the design is in SPEC §16.
 
+## 0.15.2 (2026-12-16)
+
+### Security
+- **Dependencies updated for new advisories.** `serde_json` 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and `url` 2.5.9 (RUSTSEC-2026-0592); `serde` and `pin-project-lite` had been withdrawn at the versions used. One could matter here: JSON nested inside strings got past `serde_json`'s depth limit, and an overflowing stack stops the server. Measured on a release build, the largest body a listener may send (16 KB) needed up to half of a worker's stack, and the largest an admin may send (64 KB) nearly all of it. The paths behind the other three aren't used.
+
+### Fixed
+- **"Scan now" no longer says it failed when it worked.** Admin → Library showed "The server sent something unexpected" for every accepted scan: the server answers `202` with no body, and the app took only `204` as a success with nothing in it. The scan itself always ran. An earlier error is also cleared when the button is pressed again. An empty `200`, and a `202` carrying a page that isn't ABShare's, are still refused.
+
+### Tests
+- Unit tests for those answers, and a browser test that presses the button, confirms it's you and sees "Scan requested" with no error. Both failed before the fix.
+- The nested JSON, sent by a listener and by an admin: refused, and the server still answers. With the old `serde_json` the test overflows its stack.
+- 435 Rust tests, 147 web unit tests and 38 browser tests pass.
+
 ## 0.15.1 (2026-11-13)
 
 The two points 0.15.0 left open, and tests for the controls that had none.

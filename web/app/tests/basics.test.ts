@@ -129,6 +129,20 @@ describe('callJson', () => {
 		await expect(callJson('v1/x')).rejects.toBeInstanceOf(ApiError);
 	});
 
+	test('an accepted request with nothing to say is a success (a library scan answers so)', async () => {
+		stub(async () => new Response('', { status: 202 }));
+		expect(await callJson('v1/x', { method: 'POST' })).toBeNull();
+		stub(async () => new Response(null, { status: 204 }));
+		expect(await callJson('v1/x', { method: 'POST' })).toBeNull();
+	});
+
+	test('an empty 200, or a 202 with a page in it, is still not an answer', async () => {
+		stub(async () => new Response('', { status: 200 }));
+		await expect(callJson('v1/x')).rejects.toMatchObject({ code: 'unexpected_answer' });
+		stub(async () => new Response('<html>proxy page</html>', { status: 202 }));
+		await expect(callJson('v1/x')).rejects.toMatchObject({ code: 'unexpected_answer' });
+	});
+
 	test('no connection is a NetworkError', async () => {
 		stub(async () => {
 			throw new TypeError('Failed to fetch');

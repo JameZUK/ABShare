@@ -20,6 +20,7 @@
 		if (session.status === 'signed-in' && session.user?.role === 'admin') void reload();
 	});
 	async function scan() {
+		error = '';
 		try {
 			await withStepUp(() => adminApi.scan());
 			await reload();

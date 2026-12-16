@@ -156,7 +156,7 @@ function usedStep(at: number) {
 }
 
 /** Answers the "Confirm it's you" sheet with the password and a code not used before. */
-export async function confirmItsYou(page: Page) {
+async function confirmItsYou(page: Page) {
 	const sheet = page.getByRole('dialog', { name: 'Confirm it’s you' });
 	await expect(sheet).toBeVisible();
 	const last = fs.existsSync(LAST_STEP) ? Number(fs.readFileSync(LAST_STEP, 'utf8')) : 0;
@@ -167,6 +167,20 @@ export async function confirmItsYou(page: Page) {
 	usedStep(now);
 	await sheet.getByRole('button', { name: 'Confirm' }).click();
 	await expect(sheet).toBeHidden();
+}
+
+/** Does something that POSTs to `path` and needs a recent confirmation, answering the "Confirm
+ *  it's you" sheet if the server asks for it: one confirmation covers the device for ten minutes,
+ *  so only the first such test in a run is asked. Returns the status of the final answer. */
+export async function confirmed(page: Page, path: string, act: () => Promise<void>): Promise<number> {
+	const answer = () => page.waitForResponse((r) => r.url().endsWith(path) && r.request().method() === 'POST');
+	const first = answer();
+	await act();
+	const status = (await first).status();
+	if (status !== 403) return status;
+	const second = answer();
+	await confirmItsYou(page);
+	return (await second).status();
 }
 
 /** Reports listening of `book` as the tests' own device: `secs` seconds from `fromMs`, one

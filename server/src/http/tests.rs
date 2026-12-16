@@ -4155,3 +4155,42 @@ async fn a_revocation_made_outside_the_server_ends_live_sessions() {
     assert!(!ok(off).await, "a disabled person kept their session");
     assert!(ok(stays).await);
 }
+
+/// JSON nested inside strings, under the name serde_json uses for its raw values, got past its
+/// depth limit of 128: each layer was parsed inside the last one, so the stack needed grew with
+/// the body (RUSTSEC-2026-0650, fixed in serde_json 1.0.157). An overflow stops the whole server.
+/// Measured on a release build, the largest body a listener may send needed up to half a worker's
+/// 2 MiB and the largest an admin may send nearly all of it. A debug build needs several times
+/// more, so with the old version this test dies.
+#[tokio::test]
+async fn json_hidden_in_nested_strings_cannot_exhaust_the_stack() {
+    fn nested(max: usize) -> String {
+        let mut body = "1".to_owned();
+        loop {
+            let text = format!("{}{body}{}", "[".repeat(120), "]".repeat(120));
+            let text = text.replace('\\', "\\u005c").replace('"', "\\u0022");
+            let next = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+            if next.len() + 16 > max {
+                return format!(r#"{{"enabled":{body}}}"#);
+            }
+            body = next;
+        }
+    }
+    let t = setup();
+    let (_, listener, ..) = enrol(&t, "lis").await;
+    let (_, ops) = admin(&t, "ops").await;
+    for (method, uri, max, access) in [
+        ("PATCH", "/v1/me/history", 16 * 1024, &listener),
+        ("PUT", "/v1/admin/books/abcdefghijklmnopqrstuvwxyz/details", super::MAX_BODY, &ops),
+    ] {
+        let r = req(method, uri, None)
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {access}"))
+            .body(Body::from(nested(max)))
+            .expect("request");
+        // Refused by the parser, not for its size or its sender.
+        assert_eq!(call(&t.app, r).await.status(), StatusCode::UNPROCESSABLE_ENTITY, "{uri}");
+    }
+    // Still here, and still answering.
+    assert_eq!(as_user(&t, "GET", "/v1/me/history", None, &listener).await.status(), StatusCode::OK);
+}

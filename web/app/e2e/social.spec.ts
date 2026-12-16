@@ -1,5 +1,5 @@
 // Reviews, recommendations, "Where was I?", and the admin listening pages.
-import { books, confirmItsYou, expect, expectPlaying, listened, test } from './helpers';
+import { books, confirmed, expect, expectPlaying, listened, test } from './helpers';
 import { audioTime } from './helpers';
 
 test('a review is written, shown with its stars, edited and deleted', async ({ page }) => {
@@ -40,8 +40,7 @@ test('a recommendation reaches Home with its note, and Not now puts it away', as
 	await page.getByRole('button', { name: /The Cartographer/ }).first().click();
 	await page.getByLabel('Why you recommend it').fill('A map of a family, beautifully read.');
 	await page.getByRole('radio', { name: 'Everyone' }).check();
-	await page.getByRole('button', { name: 'Send recommendation' }).click();
-	await confirmItsYou(page);
+	expect(await confirmed(page, '/v1/admin/recommendations', () => page.getByRole('button', { name: 'Send recommendation' }).click())).toBe(200);
 	await expect(page.getByText('A map of a family, beautifully read.').first()).toBeVisible();
 
 	await page.goto('#/');
